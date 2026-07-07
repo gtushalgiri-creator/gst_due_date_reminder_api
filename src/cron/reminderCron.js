@@ -1,11 +1,10 @@
 const cron = require("node-cron");
 const prisma = require("../config/prisma");
-const sendEmail = require("../utils/sendEmail");
+const sendEmail = require("../services/emailService");
 const reminderEmailTemplate = require("../utils/emailTemplate");
+const {formDate} = require("../helpers/dateHelper");
 
 cron.schedule("* * * * *", async () =>{
-    console.log("Checking GST reminders...");
-
     try{
         const today = new Date();
         today.setHours(0, 0, 0, 0);
@@ -23,7 +22,7 @@ cron.schedule("* * * * *", async () =>{
         });
         console.log(`Found ${reminders.length} reminders`);
         for(const reminder of reminders){
-            const html = reminderEmailTemplate(reminder.businessName, reminder.dueDate.toDateString());
+            const html = reminderEmailTemplate(reminder.businessName, formDate(reminder.dueDate));
 
             await sendEmail(reminder.email, "GST Due Date Reminder", html);
             await prisma.gstReminder.update({

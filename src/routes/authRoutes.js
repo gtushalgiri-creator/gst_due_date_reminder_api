@@ -1,7 +1,11 @@
 const express = require("express");
-
+const {authLimiter} = require("../middleware/rateLimiter");
 const router = express.Router();
-const { register, login } = require("../controller/authController");
+const { register, login, refresh, changePassword, logout, forgotPassword } = require("../controller/authController");
+const validate = require("../middleware/validate");
+const requireAuth = require("../middleware/requireAuth");
+
+const {registerSchema, loginSchema, changePasswordSchema,} = require("../validators/authValidators");
 
 /**
  * @swagger
@@ -14,7 +18,11 @@ const { register, login } = require("../controller/authController");
  *       201:
  *         description: User registered successfully
  */
-router.post("/register", register);
+router.post("/register",
+    authLimiter, 
+    validate(registerSchema), 
+    register
+);
 
 /**
  * @swagger
@@ -27,6 +35,29 @@ router.post("/register", register);
  *       200:
  *         description: Login successful
  */
-router.post("/login", login);
+router.post("/login",
+    authLimiter,
+    validate(loginSchema),
+    login
+);
+
+router.post("/refresh",
+    refresh
+);
+
+router.post("/forgot-password",
+    forgotPassword
+);
+
+router.put("/change-password", 
+    requireAuth, 
+    validate(changePasswordSchema), 
+    changePassword
+);
+
+router.post("/logout",
+    requireAuth,
+    logout
+);
 
 module.exports = router;

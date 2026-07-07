@@ -5,9 +5,9 @@ const options = {
     definition: {
         openapi: "3.0.0",
         info: {
-            title: "GST Reminder API",
-            version: "1.0.0",
-            description: "Production-ready GST Reminder Backend API"
+            title: "GST Due Date Reminder API",
+            version: "2.0.0",
+            description: "Production-ready GST Reminder REST API with JWT Authentication, Refresh Tokens, Profile Management, Dashboard Analytics, CSV Export, Cron Jobs, Email Notifications and Swagger Documentation."
         },
         servers: [
             {

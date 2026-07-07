@@ -1,5 +1,7 @@
 const prisma = require("../config/prisma");
 const errorHandler = require("../utils/errorHandler");
+const MESSAGES = require("../constants/messages");
+const { Parser } = require("json2csv");
 
 exports.createReminder = async(req, res)=> {
     try{
@@ -9,23 +11,26 @@ exports.createReminder = async(req, res)=> {
         });
         res.status(201).json({
             success: true,
-            Message: "GST Reminder created successfully",
+            Message: MESSAGES.REMINDER_CREATED,
             data: reminder
         });
     } catch (error){
-        return errorHandler(res, error);
+        return errorHandler(res, error, req);
     }
 };
 
 exports.getReminders = async (req, res) => {
     try {
 
-        const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 5;
-        const skip = (page - 1) * limit;
+        const {
+            page = 1,
+            limit = 10,
+            status,
+            search,
+            sort = "asc"
+        } = req.query;
 
-        const status = req.query.status;
-        const sort = req.query.sort === "desc" ? "desc" : "asc";
+        const skip = (Number(page) - 1) * Number(limit);
 
         const where = {
             userId: req.user.id
@@ -35,34 +40,90 @@ exports.getReminders = async (req, res) => {
             where.status = status.toUpperCase();
         }
 
-        const totalReminders = await prisma.gstReminder.count({
-            where
-        });
+        if (search) {
+            where.OR = [
+                {
+                    gstNumber: {
+                        contains: search,
+                        mode: "insensitive"
+                    }
+                },
+                {
+                    businessName: {
+                        contains: search,
+                        mode: "insensitive"
+                    }
+                }
+            ];
+        }
 
         const reminders = await prisma.gstReminder.findMany({
+
+            select:{
+                id: true,
+                gstNumber: true,
+                businessName: true,
+                dueDate: true,
+                email: true,
+                status: true
+            },
+
             where,
             skip,
-            take: limit,
+            take: Number(limit),
             orderBy: {
                 dueDate: sort
             }
+
         });
 
-        res.status(200).json({
+        const total = await prisma.gstReminder.count({
+            where
+        });
+
+        return res.json({
+
             success: true,
-            message: "Reminders fetched successfully",
-            data: {
-                currentPage: page,
-                totalPages: Math.ceil(totalReminders / limit),
-                totalReminders,
-                reminders
-            }
+            page: Number(page),
+            totalPages: Math.ceil(total / Number(limit)),
+            total,
+            data: reminders
+
         });
 
     } catch (error) {
 
-        return errorHandler(res, error);
+        return errorHandler(res, error, req);
+
     }
+};
+
+exports.exportCSV = async (req, res) => {
+
+    try {
+
+        const reminders = await prisma.gstReminder.findMany({
+            where: {
+                userId: req.user.id
+            }
+        });
+
+        const parser = new Parser();
+
+        const csv = parser.parse(reminders);
+
+        res.header("Content-Type", "text/csv");
+
+        res.attachment("gst-reminders.csv");
+
+        return res.send(csv);
+
+    } catch (error) {
+
+        return errorHandler(res, error, req);
+
+    }
+
 };
 
 exports.getReminderById = async(req, res) => {
@@ -77,17 +138,17 @@ exports.getReminderById = async(req, res) => {
         if(!reminder){
             return res.status(404).json({
                 success: false,
-                message: "Reminder not found"
+                message: MESSAGES.REMINDER_NOT_FOUND
             });
         }
         res.status(200).json({
             success: true,
-            message: "Reminder fatched successfully",
+            message: MESSAGES.REMINDER_FATCHED,
             data: reminder
         });
 
     } catch(error){
-        return errorHandler(res, error);
+        return errorHandler(res, error, req);
     }
 };
 
@@ -104,7 +165,7 @@ exports.updateReminder = async (req, res) => {
         if(!reminder){
             return res.status(404).json({
                 success: false,
-                message: "Reminder not found"
+                message: MESSAGES.REMINDER_NOT_FOUND
             });
         }
         const updateReminder = await prisma.gstReminder.update({
@@ -121,11 +182,11 @@ exports.updateReminder = async (req, res) => {
         });
         res.status(200).json({
             success: true,
-            message: "Reminder update successfully",
+            message: MESSAGES.REMINDER_UPDATED,
             data: updateReminder
         });
     } catch(error){
-        return errorHandler(res, error);
+        return errorHandler(res, error, req);
     }
 };
 
@@ -141,7 +202,7 @@ exports.deleteReminder = async(req, res) => {
         if(!reminder){
             return res.status(404).json({
                 success: false,
-                message: "Reminder not found"
+                message: MESSAGES.REMINDER_NOT_FOUND
             });
         }
         await prisma.gstReminder.delete({
@@ -151,10 +212,10 @@ exports.deleteReminder = async(req, res) => {
         });
         res.status(200).json({
             success: true,
-            message: "Reminder deleted successfully" 
+            message: MESSAGES.REMINDER_DELETED 
         });
     } catch (error){
-        return errorHandler(res, error);
+        return errorHandler(res, error, req);
     }
 };
 
@@ -170,7 +231,7 @@ exports.completeReminder = async(req, res) => {
         if(!reminder){
             res.status(404).json({
                 success: false,
-                message: "Reminder Not Found"
+                message: MESSAGES.REMINDER_NOT_FOUND
             });
         }
 
@@ -187,7 +248,7 @@ exports.completeReminder = async(req, res) => {
             message: "Reminder marked as completed"
         });
     } catch(error){
-        return errorHandler(res, error);
+        return errorHandler(res, error, req);
     }
 };
 
@@ -228,6 +289,6 @@ exports.searchReminders = async (req, res) =>{
             reminders
         });
     } catch(error){
-        return errorHandler(res, error);
+        return errorHandler(res, error, req);
     }
 };

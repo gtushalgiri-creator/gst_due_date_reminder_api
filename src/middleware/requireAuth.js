@@ -1,30 +1,69 @@
 const jwt = require("jsonwebtoken");
+const config = require("../config");
+const prisma = require("../config/prisma");
 
-const requireAuth = (req, res, next) => {
+module.exports = async (req, res, next) => {
     try {
+
         const authHeader = req.headers.authorization;
 
-        if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        if (
+            !authHeader ||
+            !authHeader.startsWith("Bearer ")
+        ) {
             return res.status(401).json({
                 success: false,
-                message: "Access denied. No token provided."
+                message: "Authorization token missing"
             });
         }
 
         const token = authHeader.split(" ")[1];
 
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        const decoded = jwt.verify(
+            token,
+            config.JWT_SECRET
+        );
 
-        req.user = decoded;
+        const user = await prisma.user.findUnique({
+            where: {
+                id: decoded.id
+            },
+            select: {
+                id: true,
+                email: true
+            }
+        });
+
+        if (!user) {
+            return res.status(401).json({
+                success: false,
+                message: "User not found"
+            });
+        }
+
+        req.user = user;
 
         next();
 
     } catch (error) {
-        return res.status(401).json({
+
+        if (error.name === "TokenExpiredError") {
+            return res.status(401).json({
+                success: false,
+                message: "Token expired"
+            });
+        }
+
+        if (error.name === "JsonWebTokenError") {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid token"
+            });
+        }
+
+        return res.status(500).json({
             success: false,
-            message: "Invalid or expired token."
+            message: "Authentication failed"
         });
     }
 };
-
-module.exports = requireAuth;
